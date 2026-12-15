@@ -51,7 +51,7 @@ export default function ClientApp() {
 
   // A marmita única (R$ 18) já vem pré-selecionada para o cliente montar o resto direto.
   const marmitaPadrao = itens
-    .filter((i) => i.categoria === 'Tamanho' && i.disponivel)
+    .filter((i) => i.categoria === 'Tamanho' && i.status !== 'oculto')
     .map((i) => ({ id: i.id, nome: i.nome, preco: Number(i.preco) }))[0] ?? null;
 
   useEffect(() => {
@@ -110,7 +110,10 @@ export default function ClientApp() {
       .filter(Boolean)
       .map((i) => ({ id: i!.id, nome: i!.nome, preco: Number(i!.preco) }));
 
-    // A função no banco numera por dia: #1, #2, #3... reiniciando a cada dia.
+    // O pedido nasce sem número (aguardando pagamento); a numeração vem só
+    // depois de confirmar o pagamento, via marcar_pago.
+    setFinalizando(true);
+    setErroFinalizar('');
     const { data, error } = await supabase
       .rpc('criar_pedido', {
         p_nome: dados.nome,
@@ -121,14 +124,37 @@ export default function ClientApp() {
       })
       .select()
       .single();
+    setFinalizando(false);
 
-    if (error) throw error;
+    if (error || !data) {
+      setErroFinalizar('Não foi possível criar o pedido. Tente novamente.');
+      return;
+    }
     setPedido(data as Pedido);
     setEtapa(3);
   }
 
-  function marcarPago() {
-    setPedido((p) => (p ? { ...p, status_pagamento: 'pago' } : p));
+  const [confirmandoPagamento, setConfirmandoPagamento] = useState(false);
+  const [erroPagamento, setErroPagamento] = useState('');
+  const [finalizando, setFinalizando] = useState(false);
+  const [erroFinalizar, setErroFinalizar] = useState('');
+
+  // O número do pedido (#1, #2, #3...) só é atribuído pelo banco quando o
+  // pagamento é confirmado, contando os pedidos pagos do dia.
+  async function marcarPago() {
+    if (!pedido) return;
+    setConfirmandoPagamento(true);
+    setErroPagamento('');
+    const { data, error } = await supabase
+      .rpc('marcar_pago', { p_pedido_id: pedido.id })
+      .select()
+      .single();
+    setConfirmandoPagamento(false);
+    if (error || !data) {
+      setErroPagamento('Não foi possível confirmar agora. Tente novamente.');
+      return;
+    }
+    setPedido(data as Pedido);
     setEtapa(4);
   }
 
@@ -179,9 +205,13 @@ export default function ClientApp() {
           total={calcularTotal(carrinho)}
           onVoltar={() => setEtapa(1)}
           onFinalizar={finalizarPedido}
+          finalizando={finalizando}
+          erro={erroFinalizar}
         />
       )}
-      {etapa === 3 && pedido && <PaymentScreen pedido={pedido} onPago={marcarPago} />}
+      {etapa === 3 && pedido && (
+        <PaymentScreen pedido={pedido} onPago={marcarPago} confirmando={confirmandoPagamento} erro={erroPagamento} />
+      )}
       {etapa === 4 && pedido && (
         <ReceiptScreen pedido={pedido} nomeLoja={config?.nome_loja ?? 'Marmitaria Express'} onNovo={voltarInicio} />
       )}
@@ -190,6 +220,7 @@ export default function ClientApp() {
           <button
             onClick={irParaMaster}
             aria-label="Controle master"
+            title="Controle Master"
             className="p-1 text-gray-300 hover:text-gray-500 active:scale-90 transition"
           >
             <Lock className="w-3.5 h-3.5" />
@@ -198,6 +229,7 @@ export default function ClientApp() {
           <button
             onClick={irParaAdmin}
             aria-label="Painel administrativo"
+            title="Painel Administrativo"
             className="p-1 text-gray-300 hover:text-gray-500 active:scale-90 transition"
           >
             <Lock className="w-3.5 h-3.5" />

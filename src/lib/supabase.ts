@@ -33,7 +33,7 @@ export interface ItemSelecionado {
 
 export interface Pedido {
   id: number;
-  codigo_pedido: number | null;
+  codigo_pedido: number;
   nome_cliente: string;
   whatsapp_cliente: string;
   itens_selecionados: ItemSelecionado[];

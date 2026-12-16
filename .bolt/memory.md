@@ -2,34 +2,37 @@
 
 ## Product intent & audience
 
-- Vite-React app backed by Bolt Cloud (Supabase): online ordering system (feijoada/marmita-style "monte sua marmita" flow) with pickup scheduling.
-- Two audiences: end customers placing orders and the store owner managing menu/orders; interaction with the user in Portuguese (pt-BR).
+- Vite-React app on Bolt Cloud (Supabase): online ordering system (feijoada/marmita "monte sua marmita" flow) with pickup scheduling; fixed marmita price R$ 18,00.
+- Two audiences: end customers placing orders and the store owner managing menu/orders via `/admin`; all communication in pt-BR.
 
 ## Brand personality & voice
 
-- pt-BR communication throughout the customer-facing UI and assistant replies.
+- pt-BR throughout customer-facing UI, admin labels, and assistant replies.
 
 ## Visual design & UX direction
 
-- Customer home screen: single vertical column, one item per line (iFood-style), sections with headings (Acompanhamentos, Carnes, Bebidas) — horizontal tabs were removed by request.
-- Each item row: icon, name, price, circular selection control on the right.
-- Top of screen: vibrant yellow (#FACC15) header with store name and title; black banner strip below with the message "Agende seu horário e retire sem fila".
-- Sold-out items remain visible (grayed, red "ESGOTADO" tag); hidden items stay hidden; section counters next to section titles.
-- Preference: visual changes should not alter logic, other screens, admin panels, or the database.
+- Customer home: single vertical column, one item per line (iFood-style), sections with headings (Acompanhamentos, Carnes, Bebidas); horizontal tabs were removed.
+- Item row: icon, name, price, circular selection control on the right.
+- Header: vibrant yellow (#FACC15) with store name/title; black banner strip: "Agende seu horário e retire sem fila".
+- Fixed "Sua Marmita" block at top of the list (before Acompanhamentos) with red "OBRIGATÓRIO" tag, showing "Marmita — R$ 18,00" always selected.
+- Sold-out items stay visible (grayed, red "ESGOTADO" tag); hidden items hidden; section counters next to titles.
+- Admin cardápio: explicit side-by-side buttons — Feijoada mode: "Só sexta"/"Sempre"/"Nunca" (active highlighted yellow); item status: "Ativo" (green)/"Esgotado" (red)/"Oculto" (gray); editable name/price fields per item.
+- Button state pattern: yellow "Continuar" enabled only when valid; gray disabled button with instructional label ("Escolha ao menos 1 carne") otherwise.
 
 ## Decisions, constraints & rationale
 
-- Bolt Cloud provides a single auto-provisioned Supabase database per project; creating a separate/new database is not possible and would break connectivity — avoid suggesting it.
-- Schema includes tables `configuracoes`, `itens_cardapio`, `pedidos`, all with RLS enabled.
-- Order flow uses DB functions: `criar_pedido` (order created without number until payment) and `marcar_pago` (assigns sequential daily order numbers #1, #2, …).
-- Store config: order time limit effectively unlimited (999); feijoada in automatic mode; menu has 11 items.
-- All migrations in `supabase/migrations` are applied to the current database.
-- Database credentials are auto-injected into the environment and must not be edited manually — doing so breaks the DB connection. Never record actual keys/URLs/tokens in memory.
-- Constraint honored: when working on DB/config tasks, do not modify files under `src`.
-- Item selection limits enforced in UI: 4 acompanhamentos, 2 carnes.
+- Bolt Cloud provides a single auto-provisioned Supabase database; creating a separate database is impossible and breaks connectivity — never suggest it.
+- Schema: `configuracoes`, `itens_cardapio`, `pedidos`, all with RLS enabled.
+- Order flow uses DB functions `criar_pedido` (order without number until payment) and `marcar_pago` (sequential daily order numbers).
+- Store config: order time limit 999; Feijoada in automatic mode (only-Friday availability); "Tamanho (Marmita)" category removed from admin list — marmita fixed at R$ 18,00.
+- All migrations in `supabase/migrations` are applied; DB credentials auto-injected — never edit env manually; never record keys/URLs/tokens in memory.
+- Constraint honored: on DB/config tasks, do not modify files under `src`.
+- Selection limits: Acompanhamentos unlimited ("Escolha quantos quiser"); Carnes up to 3, dropping to 2 when Feijoada is selected; ≥1 carne required to continue.
+- Sold-out items are 100% unclickable (no selection/cart add); items that become sold-out or hidden are immediately deselected from the cart.
+- Visual/UI changes must not alter logic beyond the request, other screens, admin panels, or the database; the vertical-list visual and DB were explicitly preserved in the last change.
 
 ## Open questions & assumptions
 
-- Assumption: no connection errors exist; if the user reports an error message in the preview, investigate the actual cause.
-- Unknown whether the user ever expects a fresh/blank database (data reset) vs. a working connection — clarify intent if the request recurs.
-- Visual direction beyond the home screen (typography, admin styling) is not yet defined.
+- Assumption: no connection errors; if the user reports preview errors, investigate the actual cause.
+- Unknown whether the user ever wants a fresh/blank database vs. a working connection — clarify if it recurs.
+- Typography and admin styling beyond the cardápio tab are not yet defined.

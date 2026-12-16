@@ -1,13 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Loader2, RotateCcw, Ban, EyeOff, Check } from 'lucide-react';
+import { Loader2, RotateCcw } from 'lucide-react';
 import { supabase, formatarPreco } from '@/lib/supabase';
 import type { Configuracoes, ItemCardapio, StatusItem } from '@/lib/supabase';
-
-const CICLO: Record<StatusItem, StatusItem> = {
-  ativo: 'esgotado',
-  esgotado: 'oculto',
-  oculto: 'ativo',
-};
 
 const STATUS_LABEL: Record<StatusItem, string> = {
   ativo: 'Ativo',
@@ -16,68 +10,118 @@ const STATUS_LABEL: Record<StatusItem, string> = {
 };
 
 const FEIJOADA_MODO_LABEL: Record<Configuracoes['feijoada_modo'], string> = {
-  auto: 'Auto (sextas)',
+  auto: 'Só sexta',
   sempre: 'Sempre',
   nunca: 'Nunca',
 };
 
-function StatusChip({ status }: { status: StatusItem }) {
-  const estilos: Record<StatusItem, string> = {
-    ativo: 'bg-green-100 text-green-700',
-    esgotado: 'bg-red-100 text-red-600',
-    oculto: 'bg-gray-200 text-gray-500',
+function BotaoStatus({
+  status,
+  ativo,
+  salvando,
+  onClick,
+}: {
+  status: StatusItem;
+  ativo: boolean;
+  salvando: boolean;
+  onClick: () => void;
+}) {
+  const corAtiva: Record<StatusItem, string> = {
+    ativo: 'bg-green-500 border-green-500 text-white',
+    esgotado: 'bg-red-500 border-red-500 text-white',
+    oculto: 'bg-gray-500 border-gray-500 text-white',
   };
   return (
-    <span
-      className={`text-[10px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full ${estilos[status]}`}
+    <button
+      onClick={onClick}
+      disabled={salvando}
+      className={`flex-1 text-[11px] font-extrabold px-2 py-1.5 rounded-lg border-2 transition-all active:scale-95 disabled:opacity-60 ${
+        ativo ? corAtiva[status] : 'bg-white border-gray-200 text-gray-500 hover:border-gray-400'
+      }`}
     >
       {STATUS_LABEL[status]}
-    </span>
+    </button>
   );
 }
 
-function ItemRow({ item, onChange }: { item: ItemCardapio; onChange: (novo: StatusItem) => void }) {
-  const [salvando, setSalvando] = useState(false);
-  const esgotado = item.status === 'esgotado';
-  const oculto = item.status === 'oculto';
+function ItemRow({
+  item,
+  onStatusChange,
+  onAtualizado,
+}: {
+  item: ItemCardapio;
+  onStatusChange: (id: number, status: StatusItem) => void;
+  onAtualizado: (id: number, nome: string, preco: number) => void;
+}) {
+  const [nome, setNome] = useState(item.nome);
+  const [precoStr, setPrecoStr] = useState(item.preco.toFixed(2).replace('.', ','));
+  const [salvando, setSalvando] = useState<false | 'status' | 'dados'>(false);
+  const [erroDados, setErroDados] = useState('');
 
-  async function alternar() {
-    const proximo = CICLO[item.status];
-    setSalvando(true);
-    const { error } = await supabase.from('itens_cardapio').update({ status: proximo }).eq('id', item.id);
+  async function mudarStatus(status: StatusItem) {
+    if (status === item.status) return;
+    setSalvando('status');
+    const { error } = await supabase.from('itens_cardapio').update({ status }).eq('id', item.id);
     setSalvando(false);
-    if (!error) onChange(proximo);
+    if (!error) onStatusChange(item.id, status);
+  }
+
+  async function salvarDados() {
+    const precoNum = parseFloat(precoStr.replace(',', '.'));
+    const nomeNovo = nome.trim();
+    if (!nomeNovo || isNaN(precoNum) || precoNum < 0) {
+      setErroDados('Nome não pode ficar vazio e preço deve ser um número.');
+      return;
+    }
+    if (nomeNovo === item.nome && precoNum === Number(item.preco)) return;
+    setSalvando('dados');
+    setErroDados('');
+    const { error } = await supabase
+      .from('itens_cardapio')
+      .update({ nome: nomeNovo, preco: precoNum })
+      .eq('id', item.id);
+    setSalvando(false);
+    if (error) setErroDados('Erro ao salvar. Tente novamente.');
+    else onAtualizado(item.id, nomeNovo, precoNum);
   }
 
   return (
-    <li
-      className={`flex items-center justify-between gap-3 px-4 py-3 ${oculto ? 'opacity-40' : esgotado ? 'opacity-60' : ''}`}
-    >
-      <div className="min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <p className="font-bold text-gray-900 text-sm truncate">{item.nome}</p>
-          <StatusChip status={item.status} />
+    <li className={`px-4 py-3 ${item.status === 'oculto' ? 'opacity-50' : item.status === 'esgotado' ? 'opacity-70' : ''}`}>
+      <div className="flex items-center gap-2 mb-2">
+        <input
+          value={nome}
+          onChange={(e) => setNome(e.target.value)}
+          onBlur={salvarDados}
+          className="flex-1 min-w-0 bg-gray-50 border-2 border-gray-200 focus:border-brand-yellow rounded-lg px-2.5 py-1.5 text-sm font-bold text-gray-900 outline-none transition-colors"
+        />
+        <div className="relative w-28 shrink-0">
+          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400">R$</span>
+          <input
+            value={precoStr}
+            onChange={(e) => setPrecoStr(e.target.value)}
+            onBlur={salvarDados}
+            inputMode="decimal"
+            className="w-full bg-gray-50 border-2 border-gray-200 focus:border-brand-yellow rounded-lg pl-8 pr-2 py-1.5 text-sm font-bold text-gray-900 outline-none transition-colors"
+          />
         </div>
-        <p className="text-xs text-gray-500">
-          {item.categoria} • {formatarPreco(Number(item.preco))}
-        </p>
       </div>
-      <button
-        onClick={alternar}
-        disabled={salvando}
-        title={`Mudar para ${STATUS_LABEL[CICLO[item.status]]}`}
-        className="shrink-0 w-9 h-9 rounded-xl border-2 border-gray-200 flex items-center justify-center text-gray-500 hover:border-brand-yellow hover:text-brand-black active:scale-90 transition disabled:opacity-50"
-      >
-        {salvando ? (
-          <Loader2 className="w-4 h-4 animate-spin" />
-        ) : oculto ? (
-          <EyeOff className="w-4 h-4" />
-        ) : esgotado ? (
-          <Ban className="w-4 h-4 text-red-500" />
-        ) : (
-          <Check className="w-4 h-4 text-green-600" />
-        )}
-      </button>
+      <div className="flex items-center gap-2">
+        <p className="text-[11px] text-gray-400 shrink-0">{item.categoria}</p>
+        <div className="flex-1 flex gap-1.5">
+          {(['ativo', 'esgotado', 'oculto'] as StatusItem[]).map((s) => (
+            <BotaoStatus
+              key={s}
+              status={s}
+              ativo={item.status === s}
+              salvando={salvando !== false}
+              onClick={() => mudarStatus(s)}
+            />
+          ))}
+        </div>
+        {salvando === 'status' && <Loader2 className="w-4 h-4 animate-spin text-gray-400 shrink-0" />}
+        {salvando === 'dados' && <Loader2 className="w-4 h-4 animate-spin text-gray-400 shrink-0" />}
+      </div>
+      {erroDados && <p className="text-[11px] font-bold text-red-500 mt-1">{erroDados}</p>}
     </li>
   );
 }
@@ -92,6 +136,7 @@ export default function CardapioTab({
   const [itens, setItens] = useState<ItemCardapio[]>([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState('');
+  const [salvandoModo, setSalvandoModo] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -107,12 +152,16 @@ export default function CardapioTab({
     setItens((prev) => prev.map((i) => (i.id === id ? { ...i, status } : i)));
   }
 
-  async function ciclarFeijoada() {
-    if (!config) return;
-    const ordem: Configuracoes['feijoada_modo'][] = ['auto', 'sempre', 'nunca'];
-    const proximo = ordem[(ordem.indexOf(config.feijoada_modo) + 1) % ordem.length];
-    const { error } = await supabase.from('configuracoes').update({ feijoada_modo: proximo }).eq('id', 1);
-    if (!error) onConfigChange({ ...config, feijoada_modo: proximo });
+  function atualizarDados(id: number, nome: string, preco: number) {
+    setItens((prev) => prev.map((i) => (i.id === id ? { ...i, nome, preco } : i)));
+  }
+
+  async function definirModoFeijoada(modo: Configuracoes['feijoada_modo']) {
+    if (!config || modo === config.feijoada_modo) return;
+    setSalvandoModo(true);
+    const { error } = await supabase.from('configuracoes').update({ feijoada_modo: modo }).eq('id', 1);
+    setSalvandoModo(false);
+    if (!error) onConfigChange({ ...config, feijoada_modo: modo });
   }
 
   if (loading) {
@@ -137,27 +186,35 @@ export default function CardapioTab({
     );
   }
 
-  const categorias: ItemCardapio['categoria'][] = ['Tamanho', 'Acompanhamento', 'Carne', 'Bebida'];
+  const categorias: ItemCardapio['categoria'][] = ['Acompanhamento', 'Carne', 'Bebida'];
 
   return (
     <div className="px-4 py-4 space-y-4">
       <section className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-        <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
-          <div>
-            <h2 className="font-extrabold text-brand-black text-sm">Feijoada</h2>
-            <p className="text-[11px] text-gray-500">{FEIJOADA_MODO_LABEL[config?.feijoada_modo ?? 'auto']}</p>
+        <div className="px-4 py-3 border-b border-gray-100">
+          <h2 className="font-extrabold text-brand-black text-sm">Feijoada</h2>
+          <div className="flex gap-1.5 mt-2">
+            {(['auto', 'sempre', 'nunca'] as Configuracoes['feijoada_modo'][]).map((modo) => (
+              <button
+                key={modo}
+                onClick={() => definirModoFeijoada(modo)}
+                disabled={salvandoModo}
+                className={`flex-1 text-[11px] font-extrabold px-2 py-1.5 rounded-lg border-2 transition-all active:scale-95 disabled:opacity-60 ${
+                  (config?.feijoada_modo ?? 'auto') === modo
+                    ? 'bg-brand-yellow border-brand-yellow text-brand-black shadow-sm'
+                    : 'bg-white border-gray-200 text-gray-500 hover:border-gray-400'
+                }`}
+              >
+                {FEIJOADA_MODO_LABEL[modo]}
+              </button>
+            ))}
+            {salvandoModo && <Loader2 className="w-4 h-4 animate-spin text-gray-400 self-center" />}
           </div>
-          <button
-            onClick={ciclarFeijoada}
-            className="text-xs font-extrabold bg-brand-black text-brand-yellow px-3 py-2 rounded-xl active:scale-95 transition"
-          >
-            Alternar modo
-          </button>
         </div>
         {itens
           .filter((i) => i.nome === 'Feijoada')
           .map((i) => (
-            <ItemRow key={i.id} item={i} onChange={(s) => atualizarStatus(i.id, s)} />
+            <ItemRow key={i.id} item={i} onStatusChange={atualizarStatus} onAtualizado={atualizarDados} />
           ))}
         <p className="px-4 pb-3 text-[11px] text-gray-400">
           Quando habilitada no dia, a Feijoada segue os mesmos 3 status do cardápio.
@@ -171,14 +228,14 @@ export default function CardapioTab({
             {itens
               .filter((i) => i.categoria === cat && i.nome !== 'Feijoada')
               .map((i) => (
-                <ItemRow key={i.id} item={i} onChange={(s) => atualizarStatus(i.id, s)} />
+                <ItemRow key={i.id} item={i} onStatusChange={atualizarStatus} onAtualizado={atualizarDados} />
               ))}
           </ul>
         </section>
       ))}
 
       <p className="text-[11px] text-gray-400 text-center pb-2">
-        Toque no botão do item para alternar: Ativo → Esgotado → Oculto → Ativo.
+        Edite nome e preço direto nos campos. Use os botões para definir o status de cada item.
       </p>
     </div>
   );
